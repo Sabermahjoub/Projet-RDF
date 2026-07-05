@@ -115,6 +115,7 @@ public class ProjectService {
             conn.commit();
         }
     }
+    
     public String getCurrentProjectName() {
         ProjectDto dto = new ProjectDto();
         dto.open = ProjectContext.isOpen();
