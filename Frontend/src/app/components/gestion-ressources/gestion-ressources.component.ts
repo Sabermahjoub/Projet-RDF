@@ -19,10 +19,10 @@ import { GestionProjetsComponent } from '../gestion-projets/gestion-projets.comp
 import { GestionProjetsService } from '../../services/gestion-projets.service';
 import { error } from 'console';
 
-import { OntologyManagerDialogComponent } from '../ontology-manager-dialog/ontology-manager-dialog.component';
 import { Router } from '@angular/router';
 
 import { MatDialogRef } from '@angular/material/dialog';
+import {CdkAccordionModule} from '@angular/cdk/accordion';
 
 @Component({
   selector: 'app-gestion-ressources',
@@ -34,6 +34,7 @@ import { MatDialogRef } from '@angular/material/dialog';
     MatDividerModule,
     MatListModule,
     MatDialogModule,
+    CdkAccordionModule,
     EntityDetailsComponent, ListeEntitesComponent, SparqlComponent],
   templateUrl: './gestion-ressources.component.html',
   styleUrl: './gestion-ressources.component.scss',
@@ -74,50 +75,69 @@ export class GestionRessourcesComponent implements OnInit {
   showPersonForm: boolean = false;
 
 
-  constructor(public dialog: MatDialog, private ontologyService: GestionRessourcesService,
+  expandedIndex = 0;
+
+  openEntityDetailsDialog() {
+
+    this.dialog.open(EntityDetailsComponent, {
+      width: '95vw',
+      maxWidth: '100vw',
+      maxHeight: '80vh',
+      height: '80vh',
+        data : {
+        "ontologyLabels" : this.ontologyLabels,
+        "selectedEntityId" : this.selectedEntity.iri
+      }
+    });
+  }
+
+
+  constructor(
+    public dialog: MatDialog,
+    private ontologyService: GestionRessourcesService,
     private projetService: GestionProjetsService,
     private cdr: ChangeDetectorRef,
     public  router:         Router
 
   ) {}
 
-  openOntologyManagerDialog() {
-  //   this.dialog.open(OntologyManagerDialogComponent, {
-  //     width: '1500px'
-  //   });
+  getOntologySections(ontology: any) {
+    return [ontology.mainTypes, ontology.usedTypes, ontology.mainTerminologies]
+      .filter(section => section)
+      .map(section => Array.isArray(section) ? { name: '', value: section } : section)
+      .filter(section => section.value?.length);
+  }
+
+  extractEntityTypeFromIRI(iri : any ) : string {
+    if (iri === null ) return "" ;
+    if (iri.includes('#')) return iri.substring(iri.lastIndexOf('#') + 1)
+    else if (iri.includes('/')) return iri.substring(iri.lastIndexOf('/') + 1);
+    else return iri;
+  }
+
+  getLength(ontology: any): number {
+    return (ontology.mainTypes?.value?.length ?? 0) +
+          (ontology.mainTerminologies?.value?.length ?? 0) +
+          (ontology.usedTypes?.value?.length ?? 0);
+  }
+
+  getOntologyTypesAndProperties(namespace: string) : any {
+    this.ontologyService
+      .getOntologyTypesAndProperties(namespace)
+      .subscribe({
+        next: (res) => {
+          console.log('Schemaaaaaa:', res);
+          return res;
+        },
+        error: (err) => {
+          console.error('Error:', err);
+          return null;
+        }
+      });
   }
 
   ngOnInit() {
     
-    this.ontologyService.getAllRicoClasses().subscribe({
-      next: (data) => {
-        try {
-          // Step 1: Map to type strings
-          const allRicoClassesNotFormatted = this.ontologyService.getOntologyLabel(
-            data.map((d: any) => d.type)
-          );
-
-          // Step 2: Extract the RIC-O array
-          let ricOClasses = allRicoClassesNotFormatted[0]['rico'];
-
-          // Step 3: Remove duplicates
-          // Assuming each element is a string; if it's an object, use a key like `type`
-          ricOClasses = Array.from(new Set(ricOClasses));
-
-          this.allRicoClasses = ricOClasses;
-          console.log("Classes RICO (no duplicates) ", this.allRicoClasses);
-
-        } catch (e) {
-          console.error("ERROR in getOntologyLabel:", e);
-        }
-
-        this.cdr.markForCheck();
-      },
-      error: (err) => {
-        console.error(err);
-      }
-    });
-
     // this.filteredEntities = [...this.allEntities];
     // this.filteredEntityTypes = [...this.entityTypes];
     // this.updateEntityTypeCounts();
@@ -125,56 +145,36 @@ export class GestionRessourcesComponent implements OnInit {
     
   
     this.ontologyService.getTypes().subscribe({
-    next: (data) => {
-      console.log("Types d'ontology ", data);
-      this.ontologyLabels = this.ontologyService.getOntologyLabel(data);
-      console.log("Labels d'ontology ", this.ontologyLabels);
-      this.cdr.markForCheck();
-    }
+      next: (data) => {
+        console.log("Ontology Config and Data ", data);
+        this.ontologyLabels = data;
+        this.cdr.markForCheck();
+      }
     });
 
     this.projetService.getProject().subscribe({
-    next: (data) => {
-      this.projectName = data.name;
-      this.cdr.markForCheck();
-    },
+      next: (data) => {
+        this.projectName = data.name;
+        this.cdr.markForCheck();
+      },
       error: (err) => {
         console.error(err);
       }
-      }
+    }
     );
-
 
   
   }
 
-  getKey(obj: Record<string, any>): string {
-    return Object.keys(obj)[0];
-  }
-
   handleChildData(data: any) {
     console.log('Received from child:', data);
-      this.selectedEntity = { ...data }; // nouvelle ref
+    this.selectedEntity = { ...data }; // nouvelle ref
+    this.openEntityDetailsDialog();
     this.detailTab = 'ric';
     this.cdr.markForCheck();            
   }
 
-  getValuesOfKey(obj: Record<string, any>): any[] {
-    const key = this.getKey(obj);
-    return obj[key];
-  }
 
-  // Update entity type counts based on actual data
-  // updateEntityTypeCounts() {
-  //   this.entityTypes.forEach(entityType => {
-  //     entityType.count = this.allEntities.filter(e => e.type === entityType.type).length;
-  //   });
-  // }
-
-  // Get total count of entities
-  // getTotalCount(): number {
-  //   return this.allEntities.length;
-  // }
 
   backToPreviousEntity() {
     if (this.previousSelectedEntity) {
@@ -184,20 +184,13 @@ export class GestionRessourcesComponent implements OnInit {
     }
   }
 
-  // to be returned to the child component
-  // get formattedEntities(): Record<string, any[]> {
-  //   return this.selectedType
-  //     ? { [this.selectedType]: this.allEntities }
-  //     : {};
-  // }
-
-
   getAllEntitiesByPath(ontology_name : string ,entity_type: string) : void {
     this.selectedType = entity_type;
+    console.log("ENTITTTTTY :", entity_type);
     this.selectedOntology = ontology_name;
     const typeUrl = this.ontologyService.getTypeUrlByName(ontology_name ?? '');
-    if (typeUrl) {
-      this.ontologyService.getAllEntitiesByType(typeUrl+entity_type).subscribe({
+    //if (typeUrl) {
+      this.ontologyService.getAllEntitiesByType(entity_type).subscribe({
         next: (data : any) => {
           console.log("Entities for type ", entity_type, " : ", data);  
           // this.allEntities = data;
@@ -210,13 +203,8 @@ export class GestionRessourcesComponent implements OnInit {
           console.error(err);
         }
       });
-    }
+    //}
   }
-
-  // getEntityById(id: number): Entity | undefined {
-  //   const id_str = id.toString();
-  //   return this.allEntities.find(entity => entity.id === id_str);
-  // }
 
   // Select entity
   selectEntity(entity: Entity) {

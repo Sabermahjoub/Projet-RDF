@@ -2,6 +2,7 @@
   <!-- Header -->
   <header class="bg-gradient-to-r from-blue-900 to-blue-600 shadow-lg">
     <div class="flex items-center justify-between px-6 py-4">
+
       <!-- Left: Logo and Title -->
       <div class="flex items-center gap-4">
         <div class="flex items-center justify-center w-10 h-10 bg-white/20 backdrop-blur-sm rounded-xl hover:bg-white/30 transition-all duration-300 cursor-pointer">
@@ -11,6 +12,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2 12l10 5 10-5"></path>
           </svg>
         </div>
+
 
         <div>
           <h1 *ngIf="projectName; else spinner" class="text-xl font-bold text-white tracking-tight">
@@ -27,75 +29,45 @@
           </ng-template>
           <p class="text-xs text-blue-100">RDF Entity Management System</p>
         </div>
-
-
       </div>
 
+
       <!-- Right: View Tabs -->
-      <nav class="flex gap-4 bg-white/10 backdrop-blur-md p-1 rounded-lg" role="tablist">
 
-                          <button 
-            (click)="router.navigate(['/gestion-projets'])"
-            class="cursor-pointer flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-lg transition-colors">
-            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-            </svg>
-            <span class="text-sm text-white font-medium">Projets</span>
-          </button>
-
-          <button 
-            (click)="router.navigate(['/gestion-sources'])"
-            class="cursor-pointer flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-lg transition-colors">
-
-            <span class="text-sm text-white font-medium">Datasource View</span>
-                        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-            </svg>
-          </button>
-          
-        <button (click)="setView('tableau')" [class.bg-white]="activeView === 'tableau'" [class.text-blue-600]="activeView === 'tableau'" [class.shadow-sm]="activeView === 'tableau'" class="cursor-pointer flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 hover:bg-white/20" role="tab" [attr.aria-selected]="activeView === 'tableau'" aria-label="Tab View">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <rect x="3" y="3" width="7" height="7" stroke-width="2"></rect>
-            <rect x="14" y="3" width="7" height="7" stroke-width="2"></rect>
-            <rect x="14" y="14" width="7" height="7" stroke-width="2"></rect>
-            <rect x="3" y="14" width="7" height="7" stroke-width="2"></rect>
+      <div class="flex items-center gap-4">
+        <button 
+          (click)="router.navigate(['/gestion-projets'])"
+          class="cursor-pointer flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-lg transition-colors">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
           </svg>
-          <span>Tab View</span>
+          <span class="text-sm text-white font-medium">Projects</span>
         </button>
-        
-        <!-- <button (click)="setView('graphe')" [class.bg-white]="activeView === 'graphe'" [class.text-blue-600]="activeView === 'graphe'" [class.shadow-sm]="activeView === 'graphe'" class="cursor-pointer flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 hover:bg-white/20" role="tab" [attr.aria-selected]="activeView === 'graphe'" aria-label="Graph View">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <circle cx="18" cy="5" r="3" stroke-width="2"></circle>
-            <circle cx="6" cy="12" r="3" stroke-width="2"></circle>
-            <circle cx="18" cy="19" r="3" stroke-width="2"></circle>
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" stroke-width="2"></line>
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" stroke-width="2"></line>
+        <button 
+          (click)="router.navigate(['/gestion-sources'])"
+          class="cursor-pointer flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-lg transition-colors">
+          <span class="text-sm text-white font-medium">Datasources</span>
+          <svg class="w-4 h-4 text-white rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
           </svg>
-          <span>Graph View</span>
-        </button> -->
-        
-        <!-- <button (click)="setView('sources')" [class.bg-white]="activeView === 'sources'" [class.text-blue-600]="activeView === 'sources'" [class.shadow-sm]="activeView === 'sources'" class="cursor-pointer flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 hover:bg-white/20" role="tab" [attr.aria-selected]="activeView === 'sources'" aria-label="Datasource View">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-          </svg>
-          <span>Datasource View</span>
-        </button> -->
-        
+        </button>
         <button (click)="setView('sparql')" [class.bg-white]="activeView === 'sparql'" [class.text-blue-600]="activeView === 'sparql'" [class.shadow-sm]="activeView === 'sparql'" class="cursor-pointer flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 hover:bg-white/20" role="tab" [attr.aria-selected]="activeView === 'sparql'" aria-label="SPARQL view">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <polyline points="16 18 22 12 16 6" stroke-width="2"></polyline>
             <polyline points="8 6 2 12 8 18" stroke-width="2"></polyline>
           </svg>
           <span>SPARQL</span>
-        </button>
-      </nav>
+      </button>
+      </div>   
+        
+
     </div>
   </header>
 
   <!-- Main Content Area -->
   <div class="flex flex-1 overflow-hidden">
     <!-- Sidebar -->
-    <aside *ngIf="activeView !== 'sparql'" class="w-60 bg-white border-r border-gray-200 overflow-y-auto shadow-sm flex flex-col">
+    <aside *ngIf="activeView !== 'sparql'" class="w-[35%] bg-white border-r border-gray-200 overflow-y-auto shadow-sm flex flex-col">
       <div class="p-4 flex-1">
 
         <!-- Header section with gradient accent -->
@@ -106,7 +78,6 @@
 
             <!-- Manage button (cleaner + modern) -->
             <button 
-              (click)="openOntologyManagerDialog()" 
               class="cursor-pointer flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-gray-50 hover:text-gray-900 border-none transition-all duration-200 shadow-sm hover:shadow">
               
               <!-- Clean gear/sliders icon -->
@@ -131,91 +102,96 @@
           </div>
 
           <!-- Right side badge -->
-          <span class="inline-flex items-center justify-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-600">
+          <!-- <span class="inline-flex items-center justify-center px-2.5 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-600">
             {{ formattedEntities?.length }}
-          </span>
+          </span> -->
 
         </div>
         
         <mat-accordion class="flex flex-col gap-2">
 
           <mat-expansion-panel 
-            class="!border-none !shadow-none !rounded-lg overflow-hidden transition-all duration-200"
+            *ngFor="let ontology of ontologyLabels | keyvalue" 
+            class="border-none! shadow-none! rounded-lg! overflow-hidden transition-all duration-200"
             [class.!bg-gray-50]="panelOpenState()"
             (opened)="panelOpenState.set(true)" 
             (closed)="panelOpenState.set(false)">
             
-            <mat-expansion-panel-header class="!px-3 !py-2 hover:!bg-gray-50 transition-colors duration-150 rounded-lg">
+            <mat-expansion-panel-header class="px-3! py-2! hover:bg-gray-50! transition-colors duration-150 rounded-lg">
               <mat-panel-title class="text-sm font-medium text-gray-700">
-                RIC-O 
+                {{ ontology.value.name }}
               </mat-panel-title>
               <mat-panel-description class="justify-end">
-                <span class="text-xs text-gray-400">{{allRicoClasses?.length}}</span>
+                <span class="text-xs text-gray-400">{{ getLength(ontology.value)}} </span>
               </mat-panel-description>
             </mat-expansion-panel-header>
-            
-            <div class="pt-1 pb-2">
-              <div class="space-y-0.5">
-                <button 
-                  *ngFor="let entityType of allRicoClasses" 
-                  [class.bg-blue-50]="selectedType === entityType.type" 
-                  [class.border-l-3]="selectedType === entityType.type"
-                  [class.border-l-blue-500]="selectedType === entityType.type"
-                  [class.text-blue-700]="selectedType === entityType.type"
-                  class="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-gray-50 transition-all duration-150 group relative"
-                  [attr.aria-pressed]="selectedType === entityType.type"
-                  (click)="getAllEntitiesByPath('rico', entityType)">
-                  
-                  <div class="flex items-center justify-between">
-                    <span class="text-sm font-medium group-hover:text-gray-900 transition-colors duration-150">
-                      {{ entityType }}
-                    </span>
-                    <span *ngIf="selectedType === entityType" class="text-blue-500 text-xs">●</span>
-                  </div>
+
+            <cdk-accordion class="example-accordion">
+              @for (item of getOntologySections(ontology.value); track item; let index = $index) {
+              <cdk-accordion-item #accordionItem="cdkAccordionItem" class="example-accordion-item">
+                <button
+                  class="example-accordion-item-header p-5!"
+                  (click)="accordionItem.toggle()"
+                  tabindex="0"
+                  [attr.id]="'accordion-header-' + index"
+                  [attr.aria-expanded]="accordionItem.expanded"
+                  [attr.aria-controls]="'accordion-body-' + index">
+
+                <div class="flex items-center justify-between w-full">
+                  <span>{{ item.name }}</span>
+                  <span class="text-xs text-gray-400 mr-2">
+                    ({{ item.value.length }})
+                  </span>
+                </div>
+
+                <span class="example-accordion-item-description flex items-center">
+                  <svg
+                    class="w-5 h-5 transition-transform duration-300"
+                    [ngClass]="{ 'rotate-180': accordionItem.expanded }"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M19 9l-7 7-7-7"
+                    />
+                  </svg>
+                </span>
                 </button>
-              </div>
-            </div>
+
+                @if (accordionItem.expanded) {
+                  <button 
+                    *ngFor="let entityType of item.value"
+                    [class.bg-blue-50]="selectedType === entityType"
+                    [class.border-l-3]="selectedType === entityType"
+                    [class.border-l-blue-500]="selectedType === entityType"
+                    [class.text-blue-700]="selectedType === entityType"
+                    class="w-full text-center px-4 py-3 text-sm rounded-lg hover:bg-gray-50 transition-all duration-150 group relative"
+                    [attr.aria-pressed]="selectedType === entityType"
+                    (click)="getAllEntitiesByPath(ontology.value.name, entityType)"
+                  >
+
+                    <div class="flex items-center justify-between">
+                      <span class="text-sm font-medium group-hover:text-gray-900">
+                        {{ extractEntityTypeFromIRI(entityType) }}
+                      </span>
+
+                      <span *ngIf="selectedType === entityType" class="text-blue-500 text-xs">
+                        ●
+                      </span>
+                    </div>
+
+                  </button>
+                }
+              </cdk-accordion-item>
+              }
+            </cdk-accordion>
+
           </mat-expansion-panel>
 
-
-          <mat-expansion-panel 
-            *ngFor="let ontology_type of ontologyLabels" 
-            class="!border-none !shadow-none !rounded-lg overflow-hidden transition-all duration-200"
-            [class.!bg-gray-50]="panelOpenState()"
-            (opened)="panelOpenState.set(true)" 
-            (closed)="panelOpenState.set(false)">
-            
-            <mat-expansion-panel-header class="!px-3 !py-2 hover:!bg-gray-50 transition-colors duration-150 rounded-lg">
-              <mat-panel-title class="text-sm font-medium text-gray-700">
-                {{ getKey(ontology_type) }}
-              </mat-panel-title>
-              <mat-panel-description class="justify-end">
-                <span class="text-xs text-gray-400">{{ getValuesOfKey(ontology_type)?.length }}</span>
-              </mat-panel-description>
-            </mat-expansion-panel-header>
-            
-            <div class="pt-1 pb-2">
-              <div class="space-y-0.5">
-                <button 
-                  *ngFor="let entityType of getValuesOfKey(ontology_type)" 
-                  [class.bg-blue-50]="selectedType === entityType.type" 
-                  [class.border-l-3]="selectedType === entityType.type"
-                  [class.border-l-blue-500]="selectedType === entityType.type"
-                  [class.text-blue-700]="selectedType === entityType.type"
-                  class="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-gray-50 transition-all duration-150 group relative"
-                  [attr.aria-pressed]="selectedType === entityType.type"
-                  (click)="getAllEntitiesByPath(getKey(ontology_type), entityType)">
-                  
-                  <div class="flex items-center justify-between">
-                    <span class="text-sm font-medium group-hover:text-gray-900 transition-colors duration-150">
-                      {{ entityType }}
-                    </span>
-                    <span *ngIf="selectedType === entityType.type" class="text-blue-500 text-xs">●</span>
-                  </div>
-                </button>
-              </div>
-            </div>
-          </mat-expansion-panel>
         </mat-accordion>
 
         <!-- Enhanced empty state with better visual feedback -->
@@ -231,9 +207,9 @@
       </div>
     </aside>
 
-    <div  *ngIf="activeView === 'tableau'" class="p-0! w-[85%]!" [@slideIn]>
+    <div *ngIf="activeView === 'tableau'" class="p-0! w-[85%]!" [@slideIn]>
       <div class="p-1! flex-1 overflow-y-auto bg-gray-50 ">
-        <app-liste-entites *ngIf="formattedEntities" [selectedType]="`${selectedOntology}:${selectedType}`" [allEntities]="formattedEntities" (selectedEntity)="handleChildData($event)"></app-liste-entites>
+        <app-liste-entites [ontologiesData]="ontologyLabels" *ngIf="formattedEntities" [selectedType]="selectedType" [allEntities]="formattedEntities" (selectedEntity)="handleChildData($event)"></app-liste-entites>
       </div>    
     </div>
 
@@ -243,14 +219,6 @@
       </div>
     </div>
 
-    <!-- Detail Panel -->
-    <aside *ngIf="selectedEntity && activeView !== 'sparql'" [@slideIn] class="w-150! bg-white border-l border-gray-200 overflow-y-auto shadow-xl">
-
-      <div class="p-6">
-        <app-entity-details (close)="selectedEntity = null" [ontologyLabels]="ontologyLabels" [selectedEntityId]="selectedEntity.entityKey"></app-entity-details>
-      </div>
-
-    </aside>
   </div>
 
 </div>

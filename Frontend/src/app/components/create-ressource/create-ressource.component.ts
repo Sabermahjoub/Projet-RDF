@@ -1,15 +1,18 @@
-import { Component, OnInit, Inject } from '@angular/core';
+import { Component, OnInit, Inject, Input, Output, EventEmitter, Optional, ChangeDetectorRef, inject } from '@angular/core';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { Entity } from '../../models/ressource';
+
 import { EntityDetailsComponent } from '../entity-details/entity-details.component';
 import { GestionRessourcesService } from '../../services/gestion-ressources.service';
+import { RicoPropertiesComponent } from '../rico-properties/rico-properties.component';
+
 import { debounceTime } from 'rxjs';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { FileViewerComponent } from '../file-viewer/file-viewer.component';
+import { MatDialog } from '@angular/material/dialog';
 
-import {MAT_DIALOG_DATA} from '@angular/material/dialog';
-import { ChangeDetectorRef } from '@angular/core';
+import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
 
 export type OntologyLabels = Record<string, string>;
 
@@ -30,10 +33,11 @@ export let ONTOLOGY_LABELS: OntologyLabels = {
     CommonModule, 
     EntityDetailsComponent, 
     MatSnackBarModule, 
-    FileViewerComponent
+    FileViewerComponent,
   ],
   
   templateUrl: './create-ressource.component.html',
+  standalone: true,
   styleUrl: './create-ressource.component.scss'
 })
 export class CreateRessourceComponent implements OnInit {
@@ -44,11 +48,8 @@ export class CreateRessourceComponent implements OnInit {
 
   properties: { key: string; value: string; kind: 'literal' | 'iri'; predicate: string }[] = [];
 
-  // entityPropertiesDict : any[] = [];
-
 
   // When Entity is a media file //
-
   isEntityMediaFile(): boolean {
     return this.newAssociation?.predicate?.p === 'https://www.ica.org/standards/RiC/ontology#identifier' ;
   }
@@ -57,12 +58,9 @@ export class CreateRessourceComponent implements OnInit {
     this.newAssociation!.value = path;
   }
 
-  // 
-
-
   allPredicatesByType: any[] = [];
 
-  typeMode: 'existing' | 'custom' = 'existing';
+  typeMode: 'defined' |'rico' | 'custom' = 'rico';
   customSource: 'url' | 'full' = 'url';
   availableTypes: string[] = [];
 
@@ -79,14 +77,26 @@ export class CreateRessourceComponent implements OnInit {
 
   ontologyList: { name: string; iri: string }[] = [];
 
-  constructor(@Inject(MAT_DIALOG_DATA) public data: any, 
-      private fb: FormBuilder,
-      private ontologyService: GestionRessourcesService,
-      private snackBar : MatSnackBar,
-          private cdr: ChangeDetectorRef,
-  ) {
-        
+  // Used only when opened as a dialog
+  public dialogData: any = inject(MAT_DIALOG_DATA, { optional: true });
+  private dialogRef: MatDialogRef<CreateRessourceComponent> | null = inject(MatDialogRef, { optional: true });
 
+  // Used only when used as a child component tag
+  @Input() inputData: any;
+
+  //let the parent know when created inline (no dialogRef to close)
+  @Output() closed = new EventEmitter<any>();
+
+  // The single source of truth
+  public data: any;
+
+  constructor( 
+    private fb: FormBuilder,
+    private ontologyService: GestionRessourcesService,
+    private snackBar : MatSnackBar,
+    private cdr: ChangeDetectorRef,
+    private dialog: MatDialog
+  ) {
 
     this.personForm = this.fb.group({
       entityType: [''],
@@ -103,25 +113,66 @@ export class CreateRessourceComponent implements OnInit {
     this.ontologyList = this.getOntologyList();
   }
 
+  getFullEntityPath(entityType : string, ontologyName: string): string {
+    return ontologyName
+      ? this.ontologyService.getTypeUrlByName(ontologyName) + entityType
+      : '';
+  }
+
+  async openRicoPropertiesDialog() {
+    this.newAssociation!.mode = 'existing';
+
+    const { RicoPropertiesComponent } = await import('../rico-properties/rico-properties.component');
+
+    const dialogRef = this.dialog.open(RicoPropertiesComponent, {
+      width: '600px',
+      height: '350px',
+      data: {
+        predicates: this.allPredicatesByType,
+        association: this.newAssociation
+      }
+    });
+
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        console.log('Dialog result:', result);
+        this.confirmAddAssociation();
+      } else {
+        console.log('Dialog closed without changes');
+      }
+    });
+  }
+
+  extractEntityTypeFromIRI(iri :string ) : string {
+    return iri.includes('#') 
+      ? iri.substring(iri.lastIndexOf('#') + 1)
+      : iri.substring(iri.lastIndexOf('/') + 1);
+  }
+
   ngOnInit(): void {
-    // this.ontologyService.getTypes().subscribe({
-    //   next: (data: any[]) => {
-    //     this.availableTypes = data;
-    //   },
-    //   error: (err) => {
-    //     console.error("Erreur lors du chargement des types d'ontology ", err);
-    //   }
-    // });
-    this.availableTypes =  this.data?.type && this.data?.ontology
-      ? [this.ontologyService.getTypeUrlByName(this.data?.ontology)+this.data.type]  
-      : [];
+
+    if (!this.dialogData && this.inputData === undefined) {
+      this.getAllRicoEntities();
+    }
+
+    // else if (this.dialogData.type && this.dialogData.ontology || this.inputData.type && this.inputData.ontology ) {
+    else if (this.dialogData || this.inputData) {
+
+      this.data = this.inputData ?? this.dialogData;
+
+      console.log("RECEIVED DATA : ", this.data);
+
+      this.availableTypes =  this.data?.type && this.data?.ontology
+        ? [this.ontologyService.getTypeUrlByName(this.data?.ontology)+this.data.type]
+        : [];
+    }
 
     this.personForm.get('entityType')?.valueChanges
     .pipe(debounceTime(300))
     .subscribe(value => {
       if (value) {
-        console.log("VALUEEEEE :",this.data.type);
-        this.ontologyService.getPredicatesByTypeRico(this.data.type)
+
+        this.ontologyService.getPredicatesByTypeRico(this.personForm.get('entityType')?.value)
           .subscribe(res => {
             console.log("All predicates : ",res);
             this.allPredicatesByType = Object.values(
@@ -130,12 +181,21 @@ export class CreateRessourceComponent implements OnInit {
                 return acc;
               }, {})
             );            
-            //.map(r => r.p);
             
           }
         );
       }
     });
+
+    if (this.data) {
+      // const fullType = this.ontologyService.getTypeUrlByName(this.data.ontology) + this.data.type;
+      this.personForm.get('entityType')?.patchValue(this.data?.type, { emitEvent: true });
+    }
+
+    // if(this.typeMode === 'rico' && !this.data?.type ) {
+    //   this.getAllRicoEntities();
+    // }
+
   }
 
   onPredicateChange(event: any) {
@@ -184,11 +244,43 @@ export class CreateRessourceComponent implements OnInit {
     return `${selectedIri}${sep}${typeName}`;
   }
 
-  setTypeMode(mode: 'existing' | 'custom') {
+  setTypeMode(mode: 'rico' | 'custom') {
     this.typeMode = mode;
     this.personForm.get('entityType')?.reset();
     this.personForm.get('customTypeUri')?.reset();
     this.personForm.get('customTypeUrl')?.reset();
+  }
+
+  getAllRicoEntities() : void {
+
+    this.ontologyService.getAllRicoClasses().subscribe({
+      next: (data) => {
+        try {
+          // Step 1: Map to type strings
+          const allRicoClassesNotFormatted = this.ontologyService.getOntologyLabel(
+            data.map((d: any) => d.type)
+          );
+
+          // Step 2: Extract the RIC-O array
+          let ricOClasses = allRicoClassesNotFormatted[0]['rico'];
+
+          // Step 3: Remove duplicates
+          // Assuming each element is a string; if it's an object, use a key like `type`
+          ricOClasses = Array.from(new Set(ricOClasses));
+
+          this.availableTypes = ricOClasses;
+          console.log("Classes RICO (no duplicates) ", this.availableTypes);
+
+        } catch (e) {
+          console.error("ERROR in getOntologyLabel:", e);
+        }
+
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        console.error(err);
+      }
+    });
   }
 
   setCustomSource(src: 'url' | 'full') {
@@ -249,13 +341,15 @@ export class CreateRessourceComponent implements OnInit {
 
   cancelNewPerson() {
     this.personForm.reset();
+    this.dialogRef?.close(); 
   }
 
   saveNewPerson() {
     let type: string = '';
 
-    if (this.typeMode === 'existing') {
-      type = this.personForm.get('entityType')?.value;
+    if (this.typeMode === 'rico') {
+      type = this.getFullEntityPath(this.personForm.get('entityType')?.value, 'rico');
+      
     } 
     else {
       type = this.customSource === 'url'
@@ -287,37 +381,39 @@ export class CreateRessourceComponent implements OnInit {
 
     console.log('Final payload:', payload);
 
-    this.ontologyService.createEntity(payload).subscribe({
-      next: (res) => {
-        console.log('✅ Entity created:', res);
+    // this.ontologyService.createEntity(payload).subscribe({
+    //   next: (res) => {
+    //     console.log('✅ Entity created:', res);
 
-        this.snackBar.open(
-          "✅ Entity created: was successfully created.",
-          'Close',
-          {
-            duration: 5000,
-            horizontalPosition: 'center',
-            verticalPosition: 'top',
-            panelClass: ['snackbar-success']
-          }
-        );
-        // optional UX improvements
-        this.personForm.reset();
-        this.properties = [];
-      },
-      error: (err) => {
-        this.snackBar.open(
-          "❌ Error creating entity.",
-          'Close',
-          {
-            duration: 5000,
-            horizontalPosition: 'center',
-            verticalPosition: 'top',
-            panelClass: ['snackbar-error']
-          }
-        );      
-      }
-    });
+    //     this.snackBar.open(
+    //       "✅ Entity created: was successfully created.",
+    //       'Close',
+    //       {
+    //         duration: 5000,
+    //         horizontalPosition: 'center',
+    //         verticalPosition: 'top',
+    //         panelClass: ['snackbar-success']
+    //       }
+    //     );
+    //     // const dataToSend = { status: 'closed', reason: 'user clicked button' };
+    //     this.closed.emit(true);
+    //     // optional UX improvements
+    //     this.personForm.reset();
+    //     this.properties = [];
+    //   },
+    //   error: (err) => {
+    //     this.snackBar.open(
+    //       "❌ Error creating entity.",
+    //       'Close',
+    //       {
+    //         duration: 5000,
+    //         horizontalPosition: 'center',
+    //         verticalPosition: 'top',
+    //         panelClass: ['snackbar-error']
+    //       }
+    //     );      
+    //   }
+    // });
 
   
   }

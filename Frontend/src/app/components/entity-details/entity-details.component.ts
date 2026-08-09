@@ -1,8 +1,8 @@
-import { Component, OnInit, Input, OnChanges, SimpleChanges, inject, ChangeDetectorRef, Output, EventEmitter } from '@angular/core';
+import { Component, OnInit, Input, OnChanges, SimpleChanges, Inject, inject, ChangeDetectorRef, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Entity } from '../../models/ressource';
-import { allEntities } from '../../models/ressource';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, FormArray, Validators } from '@angular/forms';
+import {MatTabsModule} from '@angular/material/tabs';
 
 import {GestionRessourcesService} from '../../services/gestion-ressources.service';
 import { MatDialogModule, MatDialogRef, MatDialog, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -13,26 +13,44 @@ import { ConfirmDeletePropertyData, ConfirmDeletePropertyComponent } from '../co
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import {ONTOLOGY_LABELS} from '../../models/ontology-labels';
 
+import { FileViewerComponent } from '../file-viewer/file-viewer.component';
+import { CreateEntityComponent } from '../create-entity/create-entity.component';
+import {RicoPropertiesComponent} from '../rico-properties/rico-properties.component';
+
+import {MatChipsModule} from '@angular/material/chips';
+import {MatIconModule} from '@angular/material/icon';
+import { KeyValue } from '@angular/common';
+
 
 @Component({
   selector: 'app-entity-details',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, MatDialogModule, MatSnackBarModule],
+  imports: [
+    CommonModule, 
+    FormsModule, 
+    MatTabsModule,
+    ReactiveFormsModule, 
+    MatDialogModule, 
+    MatSnackBarModule, 
+    FileViewerComponent,
+    CreateEntityComponent,
+    RicoPropertiesComponent,
+    MatChipsModule,
+    MatIconModule
+  ],
   templateUrl: './entity-details.component.html',
   styleUrl: './entity-details.component.scss'
 })
-export class EntityDetailsComponent implements OnInit, OnChanges {
+export class EntityDetailsComponent implements OnInit {
 
-  @Input() selectedEntityId: string = "";  
-  @Input() ontologyLabels: Record<string, string>[] = [];
+  selectedEntityId: string = "";  
+  ontologyLabels: Record<string, any>[] = [];
   @Output() close = new EventEmitter<void>();
 
   stack = new Stack<any>();
 
   selectedEntity : any = null ;
   entityPropertiesDict : any[] = [];
-  detailTab: string = 'rico';
-  myNewEntites : Entity[] = [];
   newAssociation: {
   mode: 'existing' | 'new' | null;  // which sub-mode
   predicate: string;                 // for 'existing': full predicate URI
@@ -42,13 +60,32 @@ export class EntityDetailsComponent implements OnInit, OnChanges {
   value: string;
   } | null = null;
 
+  allEntityTypesChips : any[] = [];
+
   private gestionRessourceService = inject(GestionRessourcesService);
   private cdr = inject(ChangeDetectorRef); 
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
 
+  public listOfAllRanges : any[] = [];
 
-  // constructor(private gestionRessourceService : GestionRessourcesService ) {}
+  private lastLoadedRangeUri: string = '';
+
+  ontologyEntries: { key: string; value: any }[] = [];
+  selectedOntologyTab : {key : string , value : any} = {key : "" , value : null} ;
+
+
+  constructor(
+    @Inject(MAT_DIALOG_DATA) public data: any,
+    private dialogRef: MatDialogRef<EntityDetailsComponent>
+  ) {
+    this.ontologyLabels = data.ontologyLabels;
+    this.selectedEntityId = data.selectedEntityId;
+  }
+
+  MainPropertiesisNotEmpty(obj: any): boolean {
+    return obj && Object.keys(obj).length > 0;
+  }
 
   copyToClipboard(text: string | undefined) {
     if (text && navigator.clipboard) {
@@ -61,58 +98,149 @@ export class EntityDetailsComponent implements OnInit, OnChanges {
     }
   }
 
-  ngOnChanges(changes: SimpleChanges) {
+  openCreateEntityDialog() {  
 
-    if (changes['selectedEntityId'] && this.selectedEntityId) {
-      this.gestionRessourceService
-        .getEntityDetails(this.selectedEntityId)
-        .subscribe({
-          next: (data) => {
-            console.log("DATA:", data);
-            this.selectedEntity = data;
-            this.getEntityPropertiesDict();
-            this.cdr.markForCheck();
-          },
-          error: (err) => console.error("ERROR:", err)
-        });
-    }
+    const types = this.allEntityTypesChips;
+
+    const dialogRef = this.dialog.open(CreateEntityComponent, {
+      width: '600px',
+      data: {
+        types,
+        ontologiesData: this.ontologyLabels
+      }
+    });
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        console.log('Received from child:', result);
+        this.allEntityTypesChips = result;
+        this.editEntity();
+      }
+    });
   }
 
-  getEntityPropertiesDict() : void {
-    const entityProperties = this.selectedEntity.properties || [];
-    let entityPropertiesDict : any [] = [];
-    if (entityProperties.length > 0) {
-      for (let prop of entityProperties) {
-        if (prop.predicate.includes('#')) {
-          let ontologyUrl = prop.predicate.substring(0, prop.predicate.lastIndexOf('#') + 1);
-          let ontologyName = this.gestionRessourceService.getTypeNameByUrl(ontologyUrl);
-          console.log("ONTOLOGYy NAME : ", ontologyName);
-          
-          let propertyName = prop.predicate.substring(prop.predicate.lastIndexOf('#') + 1, prop.predicate.length);
-          entityPropertiesDict.push({ key: propertyName, value: prop.value, kind: prop.kind, predicate : prop.predicate, ontology: ontologyName });
-        }
-        else {
-          let propertyName = prop.predicate.substring(prop.predicate.lastIndexOf('/') + 1, prop.predicate.length);
-          entityPropertiesDict.push({ key: propertyName, value: prop.value, kind : prop.kind, predicate : prop.predicate  });
-        }
-      }
 
+  trackByIri(index: number, item: { iri: string; label: string }): string {
+    return item.iri;
+  }
+
+  addNewDataTypeAuthorized(property : any) : boolean {
+    for (const value of property.values) {
+      if (!value.value || value.value.trim() === '') {
+        return false; 
+      }
     }
-    console.log("I'm here ", entityPropertiesDict);
-    this.entityPropertiesDict = entityPropertiesDict;
+    return true;
+  }
+
+  addNewDataType(property: any) {
+    property.values.push({kind : 'literal', lang : null, value : '', datatype : "http://www.w3.org/2001/XMLSchema#string"});
+    console.log("Add new data type : ", property);
+  }
+
+  onRangeSelected(event: Event, property: any): void {
+    const selectedIri = (event.target as HTMLSelectElement).value;
+    if (!selectedIri) return;
+
+    const selectedRange = this.listOfAllRanges.find(t => t.iri === selectedIri);
+    if (!selectedRange) return;
+
+    const newValue = {
+      value: selectedRange.iri,
+      name: selectedRange.label,
+      datatype: null,
+      lang: null
+    };
+
+    // 🔍 Cherche si la propriété existe déjà dans selectedEntity
+    const existingProperty = this.selectedEntity.properties.find(
+      (p: any) => p.predicate === property.predicate
+    );
+
+    if (existingProperty) {
+      // ✅ éviter doublon de valeur
+      const alreadyExists = existingProperty.values.some(
+        (v: any) => v.value === newValue.value
+      );
+
+      if (!alreadyExists) {
+        existingProperty.values.push(newValue);
+      }
+    } else {
+      // ✅ créer UNE SEULE propriété
+      this.selectedEntity.properties.push({
+        predicate: property.predicate,
+        kind: property.kind,
+        values: [newValue]
+      });
+    }
+
+    this.editEntity();
+
+    (event.target as HTMLSelectElement).value = '';
+  }
+
+  onRangeDeleted(range: any, property: any): void {
+
+    const rangeValue = range?.value ;
+    console.log("Selected IRI for deletion:", rangeValue);
+    console.log("Property object:", property);
+    console.log("Property values:", property.values);
+
+    if ( (rangeValue.trim() === '' || range.editing) && property.kind === 'literal') {
+      property.values = property.values.filter((v: any) => v.value !== rangeValue);
+      return
+    }
+
+    const dialogRef = this.dialog.open(ConfirmDeletePropertyComponent, {
+      data: {
+        propertyLabel: property.key,
+        entityIri: this.selectedEntity.iri,
+        value : rangeValue
+      } as ConfirmDeletePropertyData,
+      panelClass: 'rounded-xl',
+    });
+
+    dialogRef.afterClosed().subscribe((confirmed: boolean) => {
+      if (confirmed) {
+        if (!rangeValue) return;
+
+        property.values = property.values.filter((v: any) => v.value !== rangeValue);
+
+        console.log("Values after deletion for this rangeIri:", rangeValue, property.values);
+
+        this.editEntity();
+
+        // this.entityPropertiesDict = this.entityPropertiesDict.filter((p : any) => p.predicate !== property.predicate && p.value !== property.value); 
+        // this.cdr.markForCheck();
+
+      }
+    });
+  
+    
+  }
+
+  openCreateEntityDialogForRange(rangeTypeIRI : string) {
+
+    this.dialog.open(CreateEntityComponent, {
+      width: '600px',
+      data: {
+        fullType : rangeTypeIRI,
+        ontologiesData: this.ontologyLabels
+      }
+    });
   }
 
   changeSelectedEntity(entityIri : string) {
     if (entityIri) {
-      const entityKey = entityIri.substring(entityIri.lastIndexOf('/') + 1, entityIri.length);
-      console.log("Reference entity key : ",entityKey);
-      // this.previousSelectedEntity = this.selectedEntity;
       this.stack.push(this.selectedEntity);
-      this.gestionRessourceService.getEntityDetails(entityKey).subscribe({
+      this.gestionRessourceService.getEntityDetails(entityIri).subscribe({
         next: (data) => {
           console.log("DATA:", data);
           this.selectedEntity = data;
-          this.getEntityPropertiesDict();
+          // this.getEntityPropertiesDict();
+          this.buildEntityDetails(this.selectedEntity.properties, this.ontologyLabels);
+          this.buildTypesChips(data.types, this.ontologyLabels);
+          this.buildMainProperties(this.ontologyLabels);
           this.cdr.markForCheck();
         },
         error: (err) => console.error("ERROR:", err)
@@ -121,13 +249,255 @@ export class EntityDetailsComponent implements OnInit, OnChanges {
 
   }
 
+  extractPropertyNameFromIRI(iri :string ) : string {
+    if (iri.includes('#')) return iri.substring(iri.lastIndexOf('#') + 1)
+    else if (iri.includes('/')) return iri.substring(iri.lastIndexOf('/') + 1);
+    else return iri;
+  }
+
+  // Chips 
+
+  buildTypesChips(entityTypes : string[], ontologies : any[]) : void {
+
+    this.allEntityTypesChips = []; // Clear existing chips
+
+    for (let type of entityTypes) {
+      for (const [key, value] of Object.entries(ontologies)) {
+        if (type.startsWith(key)) {
+          this.allEntityTypesChips.push(
+            {
+              "label" : value.name+":"+this.extractPropertyNameFromIRI(type),
+              "iri" : type
+            }
+
+          );
+        }
+      }
+    }
+
+  }
+
+  removeChip(typeUrl: string) {
+    this.allEntityTypesChips = this.allEntityTypesChips.filter(t => t.iri !== typeUrl);
+    this.editEntity();
+  }
+
+  buildMainProperties(ontologyLabels: any[]): void {
+    const labelSet = new Set(this.allEntityTypesChips.map(t => t.label));
+
+    for (const value of Object.values(ontologyLabels)) {
+      const ontologyPrefix = value.name;
+
+      if (value.mainProperty) {
+        value.mainProperties = {}; // 👈 object now, same shape as mainProperty
+
+        for (const [keyMP, valueMP] of Object.entries(value.mainProperty)) {
+          const entityType = this.extractPropertyNameFromIRI(keyMP);
+          const fullKey = `${ontologyPrefix}:${entityType}`;
+
+          if (labelSet.has(fullKey)) {
+
+            if (value.mainProperties[entityType]) {
+              // append to existing array for that type
+              value.mainProperties[entityType].push(
+                ...(Array.isArray(valueMP) ? valueMP : [valueMP])
+              );
+            } else {
+              // create the key, same as mainProperty[entityType]
+              value.mainProperties[entityType] = Array.isArray(valueMP)
+                ? [...valueMP]
+                : [valueMP];
+            }
+          }
+        }
+      }
+    }
+
+    console.log("WATATATATA :", ontologyLabels);
+  }
+
+  checkIfEntityPropertyIsInMainProperties(selectedEntity: any, ontologyLabels: any) {
+
+    for (const [namespaceUri, ontologyData] of Object.entries<any>(ontologyLabels)) {
+
+      const mainPropertyMap = ontologyData?.mainProperties;
+      const propertyDefs: any[] = ontologyData?.properties?.value || [];
+      const entities: any[] = ontologyData?.entities || [];
+
+      if (!mainPropertyMap || typeof mainPropertyMap !== 'object') {
+        continue;
+      }
+
+      for (const [typeName, propList] of Object.entries<any>(mainPropertyMap)) {
+
+        if (!Array.isArray(propList)) {
+          continue;
+        }
+
+        mainPropertyMap[typeName] = propList.map((propIdentifier: any) => {
+
+          if (typeof propIdentifier === 'object' && propIdentifier !== null) {
+            return propIdentifier;
+          }
+
+          const propDef = propertyDefs.find((p: any) =>
+            p.uri === propIdentifier ||
+            this.extractPropertyNameFromIRI(p.uri) === propIdentifier
+          ) || {};
+
+          let matchedEntity: any = null;
+          let matchedIndex = -1;
+
+          for (let i = 0; i < entities.length; i++) {
+            const entity = entities[i];
+            const localName = this.extractPropertyNameFromIRI(entity.predicate);
+            if (entity.predicate === propIdentifier || localName === propIdentifier) {
+              matchedEntity = entity;
+              matchedIndex = i;
+              break;
+            }
+          }
+
+          if (matchedIndex !== -1) {
+            entities.splice(matchedIndex, 1);
+          }
+
+          if (matchedEntity) {
+            matchedEntity.schema = {
+              uri: propIdentifier,
+              label: propDef.label,
+              cardinality: propDef.cardinality,
+              rangeLocalName: propDef.rangeLocalName,
+              rangeUri: propDef.rangeUri,
+              domainUri: propDef.domainUri,
+              domainLocalName: propDef.domainLocalName,
+              datatypeCategory: propDef.datatypeCategory,
+              datatypeUri: propDef.datatypeUri,
+              lang: propDef.lang,
+            };
+            return matchedEntity;
+          }
+
+          // No existing value yet — build a placeholder, give it a real
+          // predicate, and register it in selectedEntity.properties so
+          // it's tracked from the start (not orphaned once a value is added).
+          const predicateUri = propDef.uri || propIdentifier;
+
+          const placeholder: any = {
+            predicate: predicateUri,
+            kind: propDef.kind === 'OBJECT_PROPERTY' ? 'iri' : 'literal',
+            values: [],
+            schema: {
+              uri: predicateUri,
+              label: propDef.label,
+              cardinality: propDef.cardinality,
+              rangeLocalName: propDef.rangeLocalName,
+              rangeUri: propDef.rangeUri,
+              domainUri: propDef.domainUri,
+              domainLocalName: propDef.domainLocalName,
+              datatypeCategory: propDef.datatypeCategory,
+              datatypeUri: propDef.datatypeUri,
+              lang: propDef.lang,
+            }, 
+          };
+
+          // selectedEntity.properties.push(placeholder);
+
+          return placeholder;
+        });
+      }
+    }
+  }
+
+  cleanProperties(ontologyLabels: any, selectedEntity: any) {
+    for (const property of selectedEntity.properties) {
+      for (const value of Object.values(ontologyLabels) as any[]) {
+        for (const propvalue of value.properties.value) {
+          if (property.predicate === propvalue.uri) {
+            property.label = propvalue.label;
+            property.cardinality = propvalue.cardinality;
+            property.rangeLocalName = propvalue.rangeLocalName;
+            property.rangeUri = propvalue.rangeUri;
+            property.domainUri = propvalue.domainUri;
+            property.domainLocalName = propvalue.domainLocalName;
+            property.datatypeCategory = propvalue.datatypeCategory;
+            property.datatypeUri = propvalue.datatypeUri;
+            property.lang = propvalue.lang;
+          }
+        }
+      }
+    }
+
+    // Enrich mainProperties once
+    this.checkIfEntityPropertyIsInMainProperties(selectedEntity, ontologyLabels);
+
+    console.log("NEW CLEANED SELECTED OBJECT :", selectedEntity);
+    console.log("NEW CLEANED ONTOLOGY OBJECT :", ontologyLabels);
+  }
+
+  buildEntityDetails(properties : any[], ontologyLabels : any[]) : void {
+
+    for (const [key, value] of Object.entries(ontologyLabels)) {
+      value.entities = [];
+    }
+
+
+    for (const property of properties) {
+
+      for(const [key, value] of Object.entries(ontologyLabels)){
+        if (property.predicate.startsWith(key)){
+          property.key = this.extractPropertyNameFromIRI(property.predicate);
+          value.entities.push(property);
+        }
+
+      }
+    }
+
+    console.log("ONTOLOGY LABELS NEW :" ,ontologyLabels);
+  }
+
+  ontologyOrderComparator = (
+    a: KeyValue<string, any>,
+    b: KeyValue<string, any>
+  ): number => {
+    const priorityKey = 'https://www.ica.org/standards/RiC/ontology';
+
+    if (a.key === priorityKey) return -1;
+    if (b.key === priorityKey) return 1;
+
+    return a.value.name.localeCompare(b.value.name);
+  };
+
 
   ngOnInit(): void {
+    this.ontologyLabels = this.data.ontologyLabels;
+    this.selectedEntityId = this.data.selectedEntityId;
 
-    this.detailTab = 'rico';
-    this.myNewEntites = allEntities;
+    console.log("Dialog data:", this.data);
+    if (this.selectedEntityId) {
+      this.gestionRessourceService
+        .getEntityDetails(this.selectedEntityId)
+        .subscribe({
+          next: (data) => {
+            console.log("Entity Details Data:", data);
+            this.buildEntityDetails(data.properties, this.ontologyLabels);
+            this.selectedEntity = data;
+            this.buildTypesChips(data.types, this.ontologyLabels);
+            this.buildMainProperties(this.ontologyLabels);
 
-    console.log("All ontology labels : ", this.ontologyLabels);
+            this.cleanProperties(this.ontologyLabels, this.selectedEntity);
+
+            this.cdr.markForCheck();
+          },
+          error: (err) => console.error("ERROR:", err)
+        });
+    }
+
+    this.ontologyEntries = Object.entries(this.ontologyLabels)
+    .map(([key, value]) => ({ key, value }))
+    .sort(this.ontologyOrderComparator); 
+
+    this.onTabChange(0); // Select the first tab (Rico) by default
   }
 
 
@@ -146,22 +516,23 @@ export class EntityDetailsComponent implements OnInit, OnChanges {
     }
   }
 
-  getEntityById(id: number): Entity | undefined {
-    const id_str = id.toString();
-    return allEntities.find(entity => entity.id === id_str);
-  }
-
   selectEntity(entity: any) {
     this.selectedEntity = entity;
-    this.getEntityPropertiesDict(); // ← ajouter
-    this.detailTab = 'rico';
+    // this.getEntityPropertiesDict(); // ← ajouter
+    this.buildEntityDetails(this.selectedEntity.properties, this.ontologyLabels);
+    this.buildTypesChips(this.selectedEntity.types, this.ontologyLabels);
+
+    this.buildMainProperties(this.ontologyLabels);
     this.cdr.markForCheck();
   }
 
   closeDetail() {
-    console.log("CLOSING Details view ");
-    this.close.emit();
+    this.dialogRef.close();
+    // this.close.emit();
+  }
 
+  seeProperty(property: any) {
+    console.log("See property  :", property);
   }
 
   deleteEntity() {
@@ -178,19 +549,19 @@ export class EntityDetailsComponent implements OnInit, OnChanges {
     dialogRef.afterClosed().subscribe((confirmed: boolean) => {
       if (confirmed) {
 
-        this.gestionRessourceService.deleteEntity(this.selectedEntity.entityKey).subscribe({
+        this.gestionRessourceService.deleteEntity(this.selectedEntity.iri).subscribe({
           next: () => {
             this.snackBar.open(
-              `"${this.selectedEntity.titre}" was successfully deleted.`,
+              `Entity was successfully deleted.`,
               'Close',
               {
                 duration: 5000,
-                horizontalPosition: 'right',
-                verticalPosition: 'bottom',
+                horizontalPosition: 'center',
+                verticalPosition: 'top',
                 panelClass: ['snackbar-success']
               }
             );
-            console.log('Entity deleted:', this.selectedEntity.entityKey);
+            console.log('Entity deleted:', this.selectedEntity.iri);
             this.closeDetail();
           },
           error: (err : any) => {
@@ -211,125 +582,251 @@ export class EntityDetailsComponent implements OnInit, OnChanges {
     });
   }
 
-  editEntity() : void {
-    const payload = {
-      properties: this.entityPropertiesDict.map(({ value, predicate, kind }) => ({
-        value,
-        predicate,
-        kind
+  editEntity(): void {
+    const properties = (this.selectedEntity.properties || [])
+      .filter((p: any) => p && p.predicate && p.kind) // drop anything malformed/corrupted
+      .map((p: any) => ({
+        predicate: p.predicate,
+        kind: p.kind,
+        values: (p.values || [])
+          .filter((v: any) => v && v.value != null)
+          .map((v: any) => ({
+            value: v.value,
+            datatype: v.datatype ?? null,
+            lang: v.lang ?? null
+          }))
       }))
+
+    const payload = {
+      types: this.allEntityTypesChips.map(type => type.iri),
+      properties
     };
-    this.gestionRessourceService.editEntity(this.selectedEntity.entityKey, payload).subscribe({
+
+    console.log("ENTITY TO BE UPDATED : ", payload);
+
+    this.gestionRessourceService.editEntity(this.selectedEntity.iri, payload).subscribe({
       next: () => {
         this.snackBar.open(
           `"${this.selectedEntity.iri}" was successfully updated.`,
           'Close',
-          {
-            duration: 5000,
-            horizontalPosition: 'center',
-            verticalPosition: 'top',
-            panelClass: ['snackbar-success']
-          }
+          { duration: 5000, horizontalPosition: 'center', verticalPosition: 'top', panelClass: ['snackbar-success'] }
         );
-        console.log('Entity updated:', this.selectedEntity.entityKey);
       },
       error: (err) => {
         console.error('Edit failed:', err);
         this.snackBar.open(
           `Failed to update "${this.selectedEntity.iri}".`,
           'Close',
-          {
-            duration: 5000,
-            horizontalPosition: 'center',
-            verticalPosition: 'top',
-            panelClass: ['snackbar-error']
-          }
+          { duration: 5000, horizontalPosition: 'center', verticalPosition: 'top', panelClass: ['snackbar-error'] }
         );
       }
     });
-    console.log("Edited properties : ", payload);
-
   }
 
-  removeProperty(property: any) {
-    if (this.selectedEntity && this.selectedEntity.properties) {
-    
-    const dialogRef = this.dialog.open(ConfirmDeletePropertyComponent, {
-      data: {
-        propertyLabel: property.key,
-        entityIri: this.selectedEntity.iri,
-        value : property.value
-      } as ConfirmDeletePropertyData,
-      panelClass: 'rounded-xl',
+
+  onTabChange(index: number) {
+    const entry = this.ontologyEntries[index];
+    if (!entry) {
+      console.warn('Ontology not ready yet', index, this.ontologyEntries);
+      return;
+    }
+    this.selectedOntologyTab = entry ; 
+    console.log(entry.key, entry.value); // entry.value.name, entry.value.properties, etc.
+  }
+
+
+  private getUsedPredicateUris(ontologyEntry: any): Set<string> {
+    const used = new Set<string>();
+
+    // 1. Predicates already shown in "main properties" (per type)
+    const mainProperties = ontologyEntry?.mainProperties;
+    if (mainProperties && typeof mainProperties === 'object') {
+      for (const propList of Object.values<any>(mainProperties)) {
+        if (!Array.isArray(propList)) continue;
+        for (const item of propList) {
+          const uri = item?.predicate || item?.schema?.uri;
+          if (uri) used.add(uri);
+        }
+      }
+    }
+
+    // 2. Predicates already shown in "other properties" (entities)
+    const entities = ontologyEntry?.entities;
+    if (Array.isArray(entities)) {
+      for (const entity of entities) {
+        if (entity?.predicate) used.add(entity.predicate);
+      }
+    }
+
+    return used;
+  }
+
+  addAssociation(): void {
+    const typeSet = new Set(this.selectedEntity.types);
+    const usedPredicates = this.getUsedPredicateUris(this.selectedOntologyTab.value);
+
+    const matches = this.selectedOntologyTab.value.properties.value.filter(
+      (p: any) =>
+        p.domainUri !== null &&
+        typeSet.has(p.domainUri) &&
+        !usedPredicates.has(p.uri)
+    );
+
+    const mainTypes = this.selectedOntologyTab.value.mainTypes.value;
+
+    const dialogRef = this.dialog.open(RicoPropertiesComponent, {
+      width: '600px',
+      height: '350px',
+      data: { 
+        predicates: matches,
+        predefinedRanges: mainTypes
+        
+      }
     });
 
-    dialogRef.afterClosed().subscribe((confirmed: boolean) => {
-      if (confirmed) {
-        const prop = this.entityPropertiesDict.find(
-          (p: any) => p.predicate === property.predicate
-        );
-        if (prop) {
-          prop.value = "";
-        }
-        console.log("query payload after removing property : ", this.entityPropertiesDict);
-        this.editEntity(); 
-        this.entityPropertiesDict = this.entityPropertiesDict.filter((p : any) => p.predicate !== property.predicate && p.value !== property.value); 
+    dialogRef.afterClosed().subscribe((selectedPredicate: any) => {
+      if (selectedPredicate && selectedPredicate.uri) {
+        this.addPropertyPlaceholder(selectedPredicate);
+      }
+    });
+  }
+
+  private addPropertyPlaceholder(predicateDef: any): void {
+    if (!this.selectedEntity.properties) {
+      this.selectedEntity.properties = [];
+    }
+
+    const predicateUri = predicateDef.uri;
+
+    // Don't duplicate the property if it's already on the entity
+    let existing = this.selectedEntity.properties.find(
+      (p: any) => p.predicate === predicateUri
+    );
+
+    const kind = predicateDef.kind === 'OBJECT_PROPERTY' ? 'iri' : 'literal';
+
+    if (existing) {
+      if (!existing.values || existing.values.length === 0) {
+        existing.values = [{ value: null, datatype: predicateDef.datatypeUri ?? null, lang: null, name : '' }];
+      }
+      // if it already has values, leave it — just surface it (no-op here since it's already displayed)
+      else {
+        existing.values.push({ value: null, datatype: predicateDef.datatypeUri ?? null, lang: null, name : '' });
+      }
+    } else {
+      this.selectedEntity.properties.push({
+        predicate: predicateUri,
+        kind,
+        values: [{ value: null, datatype: predicateDef.datatypeUri ?? null, lang: null, name : '' }]
+      });
+    }
+
+    // Rebuild derived views so the new property shows up correctly
+    // (either inside mainProperties for its type, or in the ontology's "entities" / other-properties list)
+    this.buildEntityDetails(this.selectedEntity.properties, this.ontologyLabels);
+    this.buildMainProperties(this.ontologyLabels);
+    this.cleanProperties(this.ontologyLabels, this.selectedEntity);
+
+    this.cdr.markForCheck();
+  }
+
+
+  getEntitiesByType(rangeUri: string): void {
+    this.listOfAllRanges = []; 
+    if (this.lastLoadedRangeUri === rangeUri && this.listOfAllRanges?.length) {
+      return; // already loaded, don't refetch/reassign
+    }
+    this.lastLoadedRangeUri = rangeUri;
+    this.gestionRessourceService.getAllEntitiesByType(rangeUri).subscribe({
+      next: (res) => {
+        this.listOfAllRanges = res;
+      },
+      error: (err) => {
+        console.error("Error fetching possible ranges: ", err);
+      } 
+    });
+  }
+
+  confirmAddAssociation() {
+    if (!this.newAssociation || !this.newAssociation.value) return;
+
+    let fullPredicate: string;
+    let propertyName: string;
+    let ontologyUrl: string;
+
+    if (this.newAssociation.mode === 'existing') {
+      if (!this.newAssociation.predicate) return;
+      fullPredicate = this.newAssociation.predicate;
+
+      if (fullPredicate.includes('#')) {
+        ontologyUrl = fullPredicate.substring(0, fullPredicate.lastIndexOf('#') + 1);
+        propertyName = fullPredicate.substring(fullPredicate.lastIndexOf('#') + 1);
+      } else {
+        ontologyUrl = fullPredicate.substring(0, fullPredicate.lastIndexOf('/') + 1);
+        propertyName = fullPredicate.substring(fullPredicate.lastIndexOf('/') + 1);
+      }
+    } else {
+      if (!this.newAssociation.ontologyUrl || !this.newAssociation.customPredicate) return;
+      ontologyUrl = this.newAssociation.ontologyUrl; // already ends with # or /
+      fullPredicate = ontologyUrl + this.newAssociation.customPredicate;
+      propertyName = this.newAssociation.customPredicate;
+    }
+
+    const ontologyName = this.gestionRessourceService.getTypeNameByUrl(ontologyUrl);
+
+    this.entityPropertiesDict.push({
+      key: propertyName,
+      value: this.newAssociation.value,
+      kind: this.newAssociation.kind,
+      predicate: fullPredicate,
+      ontology: ontologyName   // matches detailTab
+    });
+
+    this.newAssociation = null;
+    this.cdr.markForCheck(); 
+  }
+
+  cancelAddAssociation() {
+    this.newAssociation = null;
+  }
+
+  isFilePath(path: string): boolean {
+
+    if (!path) return false;
+
+    const windowsPath = /^[a-zA-Z]:\\.*$/;              // C:\...
+    const windowsUNC = /^\\\\[^\\]+\\[^\\]+/;           // \\Server\Share
+    const unixPath = /^\/(Users|home|tmp|var|etc|opt)/; // /Users/... or /home/...
+    const fileUrl = /^file:\/\/\/.+/;                   // file:///...
+
+    return (
+      windowsPath.test(path) ||
+      windowsUNC.test(path) ||
+      unixPath.test(path) ||
+      fileUrl.test(path)
+    );
+  }
+
+  openFileViewer(property: any, filePath: string) {
+    if (!filePath ) return ;
+
+    console.log("Opening file viewer for property: ", property);
+
+    const dialogRef = this.dialog.open(FileViewerComponent, {
+      width: '1000px',
+      data: filePath
+    });
+
+    dialogRef.afterClosed().subscribe((newFilePath) => {
+      if (newFilePath) {
+        console.log('Received from File Viewer dialog:', newFilePath);
+        property.value = newFilePath; // Update the property value with the new file path
         this.cdr.markForCheck();
 
+      } else {
+        console.log('File ViewerDialog closed without selection');
       }
     });
-
-    }
   }
-
-
-// Computed list of ontology entries for the dropdown
-get ontologyEntries(): { label: string; url: string }[] {
-  return Object.entries(ONTOLOGY_LABELS).map(([url, label]) => ({ url, label: label as string }));
-}
-
-addAssociation() {
-  this.newAssociation = {
-    mode: null,
-    predicate: '',
-    ontologyUrl: '',
-    customPredicate: '',
-    kind: 'literal',
-    value: ''
-  };
-}
-
-confirmAddAssociation() {
-  if (!this.newAssociation || !this.newAssociation.value) return;
-
-  let fullPredicate: string;
-  let propertyName: string;
-
-  if (this.newAssociation.mode === 'existing') {
-    if (!this.newAssociation.predicate) return;
-    fullPredicate = this.newAssociation.predicate;
-    fullPredicate.includes('#')
-      ? propertyName = fullPredicate.substring(fullPredicate.lastIndexOf('#') + 1)
-      : propertyName = fullPredicate.substring(fullPredicate.lastIndexOf('/') + 1);
-  } else {
-    if (!this.newAssociation.ontologyUrl || !this.newAssociation.customPredicate) return;
-    const base = this.newAssociation.ontologyUrl; // already ends with # or /
-    fullPredicate = base + this.newAssociation.customPredicate;
-    propertyName = this.newAssociation.customPredicate;
-  }
-
-  this.entityPropertiesDict.push({
-    key: propertyName,
-    value: this.newAssociation.value,
-    kind: this.newAssociation.kind,
-    predicate: fullPredicate
-  });
-
-  this.newAssociation = null;
-}
-
-cancelAddAssociation() {
-  this.newAssociation = null;
-}
 
 }

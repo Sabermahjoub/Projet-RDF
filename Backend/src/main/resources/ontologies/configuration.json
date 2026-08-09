@@ -1,0 +1,134 @@
+{
+  "ontologies": {
+    "https://www.ica.org/standards/RiC/ontology": {
+      "name" : "rico",
+      "file": "ontologies/rico.rdf",
+      "mainTypes" : {
+        "name": "Main Types",
+        "value": [
+          "https://www.ica.org/standards/RiC/ontology#Activity",
+          "https://www.ica.org/standards/RiC/ontology#Person",
+          "https://www.ica.org/standards/RiC/ontology#Record",
+          "https://www.ica.org/standards/RiC/ontology#Instantiation",
+          "https://www.ica.org/standards/RiC/ontology#Place"
+        ]
+      },
+      "mainTerminologies" : {
+        "name": "Main Terminologies",
+        "value": [
+          "https://www.ica.org/standards/RiC/ontology#ActivityType",
+          "https://www.ica.org/standards/RiC/ontology#DocumentaryFormType",
+          "https://www.ica.org/standards/RiC/ontology#ContentFormType",
+          "https://www.ica.org/standards/RiC/ontology#Language",
+          "https://www.ica.org/standards/RiC/ontology#PlaceType",
+          "https://www.ica.org/standards/RiC/ontology#RoleType"
+        ]
+      },
+      "mainProperty": {
+        "Activity": [
+          "https://www.ica.org/standards/RiC/ontology#hasOrHadParticipant",
+          "https://www.ica.org/standards/RiC/ontology#hasBeginningDate",
+          "https://www.ica.org/standards/RiC/ontology#hasEndDate"
+        ],
+        "Record": [
+          "https://www.ica.org/standards/RiC/ontology#isAssociatedWithDate",
+          "https://www.ica.org/standards/RiC/ontology#hasCreator"
+        ],
+        "Agent": [
+          "hasName",
+          "hasOrHadOccupation"
+        ],
+        "RecordResource": [
+          "hasCreator",
+          "isAssociatedWithDate"
+        ]
+      },
+      "removeProperty": [
+        "isOrWasParticipantIn",
+        "isCreatorOf",
+        "hasSuccessor",
+        "hasPredecessor"
+      ],
+      "contextProperty": {
+        "PerformanceRelation": {
+          "displayName": "Participation (with role)",
+          "mainProperty": ["performanceWithRole"],
+          "domain": "Activity",
+          "range": "Agent"
+        },
+        "CreationRelation": {
+          "displayName": "Creation (with role)",
+          "mainProperty": ["creationWithRole"],
+          "domain": "RecordResource",
+          "range": "Agent"
+        },
+        "SequentialRelation": {
+          "displayName": "Sequence relation",
+          "mainProperty": ["follows", "precedes"],
+          "domain": "Activity",
+          "range": "Activity"
+        },
+        "TypeRelation": {
+          "displayName": "Typing relation",
+          "mainProperty": ["hasType"],
+          "domain": "Record",
+          "range": "Type"
+        },
+        "ActivityDocumentationRelation": {
+          "displayName": "Activity documentation",
+          "mainProperty": ["documents"],
+          "domain": "Record",
+          "range": "Activity"
+        }
+      }
+    },
+
+    "http://xmlns.com/foaf/0.1/": {
+      "name" : "foaf",
+      "file" : "ontologies/foaf.ttl",
+      "mainTypes": {
+      "name": "Main Types",
+      "value": [
+        "http://xmlns.com/foaf/0.1/Person",
+        "http://xmlns.com/foaf/0.1/Organization",
+        "http://xmlns.com/foaf/0.1/Document"
+      ]
+    },
+      "mainProperty": {
+        "Person": [
+          "name",
+          "firstName",
+          "lastName",
+          "mbox",
+          "knows"
+        ],
+        "Organization": [
+          "name",
+          "member"
+        ],
+        "Document": [
+          "title",
+          "maker"
+        ]
+      },
+      "removeProperty": [
+        "depiction",
+        "thumbnail"
+      ],
+      "contextProperty": {
+        "MembershipRelation": {
+          "displayName": "Membership",
+          "mainProperty": ["member"],
+          "domain": "Organization",
+          "range": "Person"
+        },
+        "SocialRelation": {
+          "displayName": "Knows (with context)",
+          "mainProperty": ["knows"],
+          "domain": "Person",
+          "range": "Person"
+        }
+      }
+    }
+  }
+}

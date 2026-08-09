@@ -4,6 +4,7 @@ import { Observable, throwError, BehaviorSubject } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
 import { ProjectDto, OpenProjectRequest } from '../models/project.model';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { firstValueFrom } from 'rxjs';
 
 @Injectable({
   providedIn: 'root'
@@ -61,6 +62,18 @@ export class GestionProjetService {
     );
   }
 
+  createProject(request: OpenProjectRequest): Observable<ProjectDto> {
+    return this.http.post<ProjectDto>(`${this.API_BASE}/create`, request).pipe(
+      tap(project => {
+        this._activeProject$.next(project);
+        this.snackBar.open(`Project created`, 'Close', {
+          duration: 3000, panelClass: ['snackbar-success']
+        });
+      }),
+      catchError(err => this.handleError(err, 'Error while creating the project'))
+    );
+  }
+
   deleteProject(projectName: string): Observable<string> {
     return this.http.delete(`${this.API_BASE}/${projectName}`, {
       responseType: 'text'
@@ -87,7 +100,7 @@ export class GestionProjetService {
    * Close the active project. The data remains on disk.
    */
 
-    closeProject(): Observable<void> {
+  closeProject(): Observable<void> {
     return this.http.post<void>(`${this.API_BASE}/close`, {}).pipe(
       tap(() => {
         this._activeProject$.next(null);
@@ -122,6 +135,45 @@ export class GestionProjetService {
       duration: 5000, panelClass: ['snackbar-error']
     });
     return throwError(() => new Error(errorMessage));
+  }
+
+  importBackUpProject(file: File): Observable<any> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return this.http.post<any>(`${this.API_BASE}/import-backup`, formData, 
+    // {
+    //   reportProgress: true,
+    //   observe: 'events'
+    // }
+  );
+  }
+
+  importTurtleSource(file: File): Observable<any> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return this.http.post<any>(`${this.API_BASE}/import`, formData, 
+    // {
+    //   reportProgress: true,
+    //   observe: 'events'
+    // }
+    );
+  }
+
+  async exportInternalDataSource(): Promise<Blob> {
+    return firstValueFrom(
+      this.http.get(`${this.API_BASE}/export/internal`, {
+        responseType: 'blob',
+      })
+    );
+  }
+  async exportBackup(): Promise<Blob> {
+    return firstValueFrom(
+      this.http.get(`${this.API_BASE}/export/backup`, {
+        responseType: 'blob',
+      })
+    );
   }
 
 

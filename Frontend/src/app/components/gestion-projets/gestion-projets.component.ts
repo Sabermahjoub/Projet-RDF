@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule, DatePipe }        from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Router }                        from '@angular/router';
@@ -58,6 +58,146 @@ export class GestionProjetsComponent implements OnInit, OnDestroy {
     private snackBar : MatSnackBar
   ) {}
 
+  @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('zipInput') zipInput!: ElementRef<HTMLInputElement>;
+
+  private pendingImportProject: any | null = null;
+
+  onImportFile(project: any): void {
+    if (this.activeProject?.name !== project.name) {
+      // Import writes into the currently open repository — enforce that here
+      // rather than letting the backend fail with a confusing "no project open" error.
+      alert(`Open "${project.name}" first before importing into it.`);
+      return;
+    }
+    this.pendingImportProject = project;
+    this.fileInput.nativeElement.value = ''; // reset so re-selecting the same file still fires 'change'
+    this.fileInput.nativeElement.click();
+  }
+
+  onFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file || !this.pendingImportProject) return;
+
+
+    this.isLoading = true;
+
+    this.projectService.importTurtleSource(file).subscribe({
+      next: (result) => {
+        this.isLoading = false;
+        //alert(`Imported ${result.tripleCount} triples into source .`);
+        alert(`Imported triples into internal datasource .`);
+      },
+      error: (err) => {
+        this.isLoading = false;
+        const detail = err.error?.lineNumber
+          ? `Line ${err.error.lineNumber}, column ${err.error.columnNumber}: ${err.error.message}`
+          : err.error?.message ?? 'Import failed.';
+        alert(detail);
+      }
+    });
+  }
+
+  onBackupSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    this.isLoading = true;
+
+    this.projectService.importBackUpProject(file).subscribe({
+      next: (res) => {
+        this.isLoading = false;
+        alert(res.message ?? 'Imported backup project.');
+        this.loadAll();      
+      },
+      error: (err) => {
+        this.isLoading = false;
+        alert("Error: " + (err.error?.message ?? 'Import failed.'));
+      }
+    });
+  }
+
+  onImportBackUpProject(project: any): void {
+    this.pendingImportProject = project;
+    this.zipInput.nativeElement.value = '';
+    this.zipInput.nativeElement.click();
+  }
+
+  private async saveViaElectron(blob: Blob, filename: string): Promise<void> {
+    const buffer = await blob.arrayBuffer();
+    const result = await (window as any).electronAPI.saveFile(new Uint8Array(buffer), filename);
+
+    if (!result.success) {
+      if (!result.canceled) {
+        // show an error toast/snackbar here
+        console.error('Save failed:', result.error);
+      }
+      return;
+    }
+
+    // show a success message with result.filePath
+    this.snackBar.open('File saved successfully.', 'Close', { duration: 3000 });
+  }
+
+  private saveViaBrowser(blob: Blob, filename: string): void {
+    if (!blob || blob.size === 0) {
+      console.error('Export failed: empty blob received');
+      this.snackBar.open('Export failed: no data received.', 'Close', { duration: 5000 });
+      return;
+    }
+
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a); // certains navigateurs (Safari) exigent que l'élément soit dans le DOM
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error('Export failed:', e);
+      this.snackBar.open('Export failed. See console for details.', 'Close', { duration: 5000 });
+    }
+  }
+
+  async onExportInternal() {
+    try {
+      const blob = await this.projectService.exportInternalDataSource();
+      const filename = `${this.activeProject?.name}-internal-export.ttl`;
+
+      const isElectron = !!(window as any).electronAPI;
+      if (isElectron) {
+        await this.saveViaElectron(blob, filename);
+      } else {
+        this.saveViaBrowser(blob, filename);
+      }
+    } catch (e) {
+      console.error('Export internal failed:', e);
+      this.snackBar.open('Export failed. See console for details.', 'Close', { duration: 5000 });
+    }
+  }
+
+  async onExportBackup() {
+    try {
+      const blob = await this.projectService.exportBackup();
+      const filename = `${this.activeProject?.name}-backup.zip`;
+
+      const isElectron = !!(window as any).electronAPI;
+      if (isElectron) {
+        await this.saveViaElectron(blob, filename);
+      } else {
+        this.saveViaBrowser(blob, filename);
+      }
+    } catch (e) {
+      console.error('Export backup failed:', e);
+      this.snackBar.open('Export failed. See console for details.', 'Close', { duration: 5000 });
+    }
+  }
+
+
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   ngOnInit(): void {
@@ -67,6 +207,21 @@ export class GestionProjetsComponent implements OnInit, OnDestroy {
     this.projectService.activeProject$
       .pipe(takeUntil(this.destroy$))
       .subscribe(p => (this.activeProject = p));
+
+    this.projectForm.get('name')?.valueChanges.subscribe(value => {
+      if (this.projectForm.get('prefix')?.value.startsWith('http://fr.cnrs.lacito.FieldArchive/')) {
+        this.projectForm.patchValue({
+          prefix: 'http://fr.cnrs.lacito.FieldArchive/' + value 
+        });
+      }
+    });
+    this.projectForm.get('prefix')?.valueChanges.subscribe(value => {
+      if (value === '') {
+        this.projectForm.patchValue({
+          prefix: 'http://fr.cnrs.lacito.FieldArchive/'
+        });
+      }
+    });
   }
 
   goToFiles() {
@@ -84,7 +239,8 @@ export class GestionProjetsComponent implements OnInit, OnDestroy {
     this.projectForm = this.fb.group({
       name:        ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9_-]+$/)]],
       description: [''],
-      persistent:  [true]
+      persistent:  [true],
+      prefix:      ['http://fr.cnrs.lacito.FieldArchive/', [Validators.required, Validators.pattern(/^(https?:\/\/)?([\da-z\.-]+)\.([a-z]{2,6})([\/\w \.-]*)*\/?$/)]]
     });
   }
 
@@ -94,7 +250,7 @@ export class GestionProjetsComponent implements OnInit, OnDestroy {
     this.projectService.getAllProjects()
       .pipe(takeUntil(this.destroy$), finalize(() => (this.isLoading = false)))
       .subscribe({
-        next:  (list) => { this.projects = list; this.applyFilters(); },
+        next:  (list) => { this.projects = list; console.log("PROJECTS : ", list); this.applyFilters(); },
         error: () => {}
       });
 
@@ -186,7 +342,7 @@ export class GestionProjetsComponent implements OnInit, OnDestroy {
     if (!project.name || this.isLoading) return;
     this.isLoading = true;
 
-    this.projectService.openProject({ name: project.name, persistent: true })
+    this.projectService.openProject({ name: project.name, persistent: true, prefix: project.prefix })
       .pipe(takeUntil(this.destroy$), finalize(() => (this.isLoading = false)))
       .subscribe({
         next:  () => this.router.navigate(['/gestion-ressources']),
@@ -213,7 +369,9 @@ export class GestionProjetsComponent implements OnInit, OnDestroy {
   // ── Modal ──────────────────────────────────────────────────────────────────
 
   openCreateModal(): void {
-    this.projectForm.reset({ persistent: true, name: '', description: '' });
+    this.projectForm.reset(
+      { persistent: true, name: '', description: '', prefix: 'http://fr.cnrs.lacito.FieldArchive/' }
+    );
     this.showCreateModal = true;
   }
 
@@ -223,19 +381,20 @@ export class GestionProjetsComponent implements OnInit, OnDestroy {
 
   onSubmitProject(): void {
     if (!this.projectForm.valid || this.isLoading) return;
-    const { name, description, persistent } = this.projectForm.value;
+    const { name, description, persistent, prefix } = this.projectForm.value;
     this.isLoading = true;
 
-    this.projectService.openProject({ name, description, persistent })
+    this.projectService.createProject({ name, description, persistent, prefix })
       .pipe(takeUntil(this.destroy$), finalize(() => (this.isLoading = false)))
       .subscribe({
-        next:  () => { this.closeCreateModal(); this.router.navigate(['/gestion-sources']); },
+        next:  () => { this.closeCreateModal(); this.loadAll() },
         error: () => {}
       });
   }
-      goToSources(): void {
-      this.router.navigate(['/gestion-sources']);
-    }
+  
+  goToSources(): void {
+    this.router.navigate(['/gestion-sources']);
+  }
 
   // ── Panneau détail ─────────────────────────────────────────────────────────
 
